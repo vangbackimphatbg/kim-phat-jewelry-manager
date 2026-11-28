@@ -502,6 +502,7 @@
       };
       const initialState = {
         prices: { "24K": 8950000, "18K": 6760000, "14K": 5220000, "10K": 3710000, "S999": 30000, "S925": 26000 },
+        laborDefaults: { "24K":180000, "18K":566667, "14K":437500, "10K":272727, "S999":50000, "S925":40000 },
         priceUpdated: new Date().toISOString(),
         products: [
           { id:"AK-24001", name:"Nhẫn trơn 9999", purity:"24K", weight:1, laborPerChi:180000, gem:0, stock:8, received:8, sold:0 },
@@ -528,6 +529,7 @@
       state.tradingTransactions = state.tradingTransactions || [];
       state.prices["S999"] = state.prices["S999"] || 30000;
       state.prices["S925"] = state.prices["S925"] || 26000;
+      state.laborDefaults = state.laborDefaults || { "24K":180000, "18K":566667, "14K":437500, "10K":272727, "S999":50000, "S925":40000 };
       if (!state.products.some((product) => product.id === "AB-99901")) {
         state.products.push({ id:"AB-99901", name:"Nhẫn bạc ta 999", purity:"S999", metal:"silver", weight:5, weightUnit:"g", laborPerChi:50000, gem:0, stock:4, received:4, sold:0 });
       }
@@ -747,7 +749,7 @@
       function pricesPage() {
         const options = [["24K","Vàng 9999 · 99.99%"],["18K","Vàng 750 · 75%"],["14K","Vàng 585 · 58.5%"],["10K","Vàng 416 · 41.6%"],["S999","Bạc ta 999 · 99.9%"],["S925","Bạc 925 · 92.5%"]];
         return '<section class="panel"><div class="panel-title"><div><h2>Điều chỉnh bảng giá vàng và bạc</h2><div class="panel-subtitle">Giá vàng theo chỉ · giá bạc theo gam · áp dụng ngay cho đơn hàng mới</div></div><span class="badge"><i class="badge-dot"></i>Giá nội bộ</span></div><div class="price-edit-grid">' +
-          options.map(([karat,description]) => '<div class="price-edit-card"><h3>' + karat + '</h3><p>' + description + '</p><div class="field"><label for="price-' + karat + '">Giá bán / ' + (karat.startsWith("S") ? "gam" : "chỉ") + ' (VND)</label><input id="price-' + karat + '" type="number" min="0" step="10000" value="' + state.prices[karat] + '"></div></div>').join("") +
+          options.map(([karat,description]) => '<div class="price-edit-card"><h3>' + karat + '</h3><p>' + description + '</p><div class="field"><label for="price-' + karat + '">Giá bán / ' + (karat.startsWith("S") ? "gam" : "chỉ") + ' (VND)</label><input id="price-' + karat + '" type="number" min="0" step="10000" value="' + state.prices[karat] + '"></div><div class="field" style="margin-top:8px"><label for="labor-' + karat + '">Giá công / ' + (karat.startsWith("S") ? "gam" : "chỉ") + ' (VND)</label><input id="labor-' + karat + '" type="number" min="0" step="1000" value="' + (state.laborDefaults[karat] || 0) + '"></div></div>').join("") +
           '</div><div class="panel-title" style="margin:16px 0 0"><p class="help">Cập nhật lần cuối: ' + dateTime(state.priceUpdated) + '. Thay đổi giá sẽ tính lại giá tham khảo của toàn bộ sản phẩm.</p><button class="btn primary" data-action="save-prices">Lưu bảng giá</button></div></section>' +
           '<section class="panel" style="margin-top:15px"><div class="panel-title"><div><h2>Cách tính giá sản phẩm</h2><div class="panel-subtitle">Minh bạch và nhất quán cho từng món trang sức</div></div></div><p class="help" style="font-size:12px">Vàng: (giá vàng/chỉ × trọng lượng chỉ) + (tiền công/chỉ × trọng lượng) + đá/phụ kiện.<br>Bạc: (giá bạc/gam × trọng lượng gam) + (tiền công/gam × trọng lượng) + đá/phụ kiện.</p></section>';
       }
@@ -1167,12 +1169,20 @@
         if (action === "checkout") { finishSale(); return; }
         if (action === "save-prices") {
           const prices = {};
+          const laborDefaults = {};
           for (const karat of Object.keys(state.prices)) {
             const value = Number($("#price-" + karat).value);
+            const labor = Number($("#labor-" + karat).value);
             if (!Number.isFinite(value) || value <= 0) { toast("Giá " + karat + " phải lớn hơn 0.", true); return; }
+            if (!Number.isFinite(labor) || labor < 0) { toast("Giá công " + karat + " phải từ 0 trở lên.", true); return; }
             prices[karat] = Math.round(value);
+            laborDefaults[karat] = Math.round(labor);
           }
           state.prices = prices;
+          state.laborDefaults = laborDefaults;
+          state.products.forEach((product) => {
+            if (laborDefaults[product.purity] !== undefined) product.laborPerChi = laborDefaults[product.purity];
+          });
           state.priceUpdated = new Date().toISOString();
           cart = cart.map((item) => { const product = state.products.find((entry) => entry.id === item.id); return product ? { ...item, price:priceOf(product) } : item; });
           save(); render(); toast("Đã cập nhật bảng giá. Giá sản phẩm đã được tính lại.");
