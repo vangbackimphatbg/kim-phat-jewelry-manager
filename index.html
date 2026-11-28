@@ -189,6 +189,11 @@
     .auth-form .field input { height:40px; }
     .auth-form .btn { height:42px; margin-top:3px; }
     .auth-error { min-height:16px; color:var(--red); font-size:10px; }
+    .auth-link-row { display:flex; justify-content:flex-end; margin-top:-2px; }
+    .auth-link { padding:0; color:var(--gold-deep); background:none; border:0; font-size:10px; cursor:pointer; }
+    .auth-forgot { display:grid; gap:8px; margin-top:12px; padding-top:12px; border-top:1px solid var(--line); }
+    .auth-forgot[hidden] { display:none; }
+    .avatar { border:0; cursor:pointer; }
     .mobile-brand { display:none; }
     .label-layout { display:grid; grid-template-columns:minmax(260px,.75fr) minmax(0,1.25fr); gap:16px; align-items:start; }
     .label-list { display:grid; gap:8px; }
@@ -289,7 +294,7 @@
     <main class="main">
       <header class="topbar">
         <div><h1 class="page-title" id="page-title">Tổng quan</h1><div class="page-date" id="page-date"></div></div>
-        <div class="top-actions"><span class="date-chip" id="today-chip"></span><span class="avatar" title="Quản lý">AK</span></div>
+        <div class="top-actions"><span class="date-chip" id="today-chip"></span><button class="avatar" type="button" data-action="security-settings" title="Tài khoản & bảo mật">AK</button></div>
       </header>
       <div class="content" id="content"></div>
     </main>
@@ -307,6 +312,7 @@
         <div class="auth-credential"><span>Tài khoản</span><code id="auth-username">kimphat</code><button type="button" data-copy-auth="kimphat">Sao chép</button></div>
         <div class="auth-credential"><span>Mật khẩu</span><code id="auth-password">01205a279a1d</code><button type="button" data-copy-auth="01205a279a1d">Sao chép</button></div>
         <div class="auth-credential"><span>Bí mật TOTP</span><code id="auth-secret">WGO5JNR6UWAZPOM5RMMW652DQWDERKMG</code><button type="button" data-copy-auth="WGO5JNR6UWAZPOM5RMMW652DQWDERKMG">Sao chép</button></div>
+        <div class="auth-credential"><span>Mã khôi phục</span><code id="auth-recovery">KP-RESET-7429</code><button type="button" data-copy-auth="KP-RESET-7429">Sao chép</button></div>
         <div class="auth-qr">
           <img src="https://api.qrserver.com/v1/create-qr-code/?size=144x144&amp;data=otpauth%3A%2F%2Ftotp%2FKimPhat%3Aadmin%3Fsecret%3DWGO5JNR6UWAZPOM5RMMW652DQWDERKMG%26issuer%3DKimPhat" alt="QR thiết lập xác thực hai lớp">
           <p>Quét mã bằng Google Authenticator hoặc quét bí mật TOTP thủ công. Tài khoản và mật khẩu được tạo cho lần sử dụng đầu tiên.</p>
@@ -315,9 +321,18 @@
       <form class="auth-form" id="auth-form">
         <div class="field"><label for="auth-user-input">Tài khoản</label><input id="auth-user-input" value="kimphat" autocomplete="username" required></div>
         <div class="field"><label for="auth-password-input">Mật khẩu</label><input id="auth-password-input" type="password" autocomplete="current-password" required></div>
-        <div class="field"><label for="auth-code-input">Mã xác thực 6 số</label><input id="auth-code-input" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code" placeholder="123456" required></div>
+        <div class="field" id="auth-code-field"><label for="auth-code-input">Mã xác thực 6 số</label><input id="auth-code-input" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code" placeholder="123456"></div>
         <p class="auth-error" id="auth-error" role="alert"></p>
+        <div class="auth-link-row"><button class="auth-link" type="button" id="forgot-open">Quên mật khẩu</button></div>
         <button class="btn primary" type="submit">Đăng nhập</button>
+      </form>
+      <form class="auth-forgot" id="auth-forgot" hidden>
+        <h2 style="margin:0;font-size:13px">Khôi phục mật khẩu</h2>
+        <div class="field"><label for="forgot-code">Mã khôi phục</label><input id="forgot-code" autocomplete="off" required></div>
+        <div class="field"><label for="forgot-password">Mật khẩu mới</label><input id="forgot-password" type="password" minlength="8" autocomplete="new-password" required></div>
+        <p class="auth-error" id="forgot-error" role="alert"></p>
+        <button class="btn primary" type="submit">Cập nhật mật khẩu</button>
+        <button class="auth-link" type="button" id="forgot-cancel">Hủy</button>
       </form>
     </section>
   </div>
@@ -325,9 +340,19 @@
   <script>
     (() => {
       "use strict";
-      const AUTH_USER = "kimphat";
-      const AUTH_PASSWORD = "01205a279a1d";
-      const AUTH_SECRET = "WGO5JNR6UWAZPOM5RMMW652DQWDERKMG";
+      const AUTH_CONFIG_KEY = "kimphat-auth-config-v1";
+      const DEFAULT_AUTH = {
+        username:"kimphat",
+        password:"01205a279a1d",
+        secret:"WGO5JNR6UWAZPOM5RMMW652DQWDERKMG",
+        recovery:"KP-RESET-7429",
+        twoFactor:true
+      };
+      let authConfig = { ...DEFAULT_AUTH };
+      try {
+        const savedAuth = JSON.parse(localStorage.getItem(AUTH_CONFIG_KEY) || "null");
+        if (savedAuth) authConfig = { ...DEFAULT_AUTH, ...savedAuth };
+      } catch { authConfig = { ...DEFAULT_AUTH }; }
       const AUTH_SESSION_KEY = "kimphat-authenticated-v1";
       const authScreen = document.getElementById("auth-screen");
       function base32Decode(secret) {
@@ -360,6 +385,29 @@
           (digest[offset + 3] & 0xff);
         return String(binary % 1000000).padStart(6,"0");
       }
+      function refreshAuthUi() {
+        document.getElementById("auth-username").textContent = authConfig.username;
+        document.getElementById("auth-password").textContent = authConfig.password;
+        document.getElementById("auth-secret").textContent = authConfig.secret;
+        document.getElementById("auth-recovery").textContent = authConfig.recovery;
+        document.getElementById("auth-user-input").value = authConfig.username;
+        document.querySelector('[data-copy-auth="kimphat"]')?.setAttribute("data-copy-auth", authConfig.username);
+        const copyPassword = document.querySelector("#auth-password").nextElementSibling;
+        const copySecret = document.querySelector("#auth-secret").nextElementSibling;
+        const copyRecovery = document.querySelector("#auth-recovery").nextElementSibling;
+        if (copyPassword) copyPassword.dataset.copyAuth = authConfig.password;
+        if (copySecret) copySecret.dataset.copyAuth = authConfig.secret;
+        if (copyRecovery) copyRecovery.dataset.copyAuth = authConfig.recovery;
+        document.querySelector("#auth-secret").nextElementSibling.dataset.copyAuth = authConfig.secret;
+        const qr = document.querySelector(".auth-qr img");
+        if (qr) {
+          const uri = "otpauth://totp/KimPhat:" + encodeURIComponent(authConfig.username) + "?secret=" + encodeURIComponent(authConfig.secret) + "&issuer=KimPhat";
+          qr.src = "https://api.qrserver.com/v1/create-qr-code/?size=144x144&data=" + encodeURIComponent(uri);
+        }
+        const codeField = document.getElementById("auth-code-field");
+        if (codeField) codeField.hidden = !authConfig.twoFactor;
+      }
+      refreshAuthUi();
       if (sessionStorage.getItem(AUTH_SESSION_KEY) === "1") authScreen.hidden = true;
       document.querySelectorAll("[data-copy-auth]").forEach((button) => {
         button.addEventListener("click", async () => {
@@ -383,18 +431,20 @@
         const password = document.getElementById("auth-password-input").value;
         const code = document.getElementById("auth-code-input").value.trim();
         const error = document.getElementById("auth-error");
-        if (username !== AUTH_USER || password !== AUTH_PASSWORD) {
+        if (username !== authConfig.username || password !== authConfig.password) {
           error.textContent = "Tài khoản hoặc mật khẩu không đúng.";
           return;
         }
         try {
-          const validCodes = [
-            await generateTotp(AUTH_SECRET, Date.now()),
-            await generateTotp(AUTH_SECRET, Date.now() - 30000)
-          ];
-          if (!validCodes.includes(code)) {
-            error.textContent = "Mã xác thực không đúng hoặc đã hết hạn.";
-            return;
+          if (authConfig.twoFactor) {
+            const validCodes = [
+              await generateTotp(authConfig.secret, Date.now()),
+              await generateTotp(authConfig.secret, Date.now() - 30000)
+            ];
+            if (!validCodes.includes(code)) {
+              error.textContent = "Mã xác thực không đúng hoặc đã hết hạn.";
+              return;
+            }
           }
           sessionStorage.setItem(AUTH_SESSION_KEY, "1");
           authScreen.hidden = true;
@@ -402,6 +452,37 @@
         } catch (authError) {
           error.textContent = authError.message || "Không thể xác thực.";
         }
+      });
+      document.getElementById("forgot-open").addEventListener("click", () => {
+        document.getElementById("auth-form").hidden = true;
+        document.getElementById("auth-forgot").hidden = false;
+        document.getElementById("forgot-code").focus();
+      });
+      document.getElementById("forgot-cancel").addEventListener("click", () => {
+        document.getElementById("auth-forgot").hidden = true;
+        document.getElementById("auth-form").hidden = false;
+      });
+      document.getElementById("auth-forgot").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const code = document.getElementById("forgot-code").value.trim();
+        const password = document.getElementById("forgot-password").value;
+        const error = document.getElementById("forgot-error");
+        if (code.toUpperCase() !== authConfig.recovery.toUpperCase()) {
+          error.textContent = "Mã khôi phục không đúng.";
+          return;
+        }
+        if (password.length < 8) {
+          error.textContent = "Mật khẩu mới phải có ít nhất 8 ký tự.";
+          return;
+        }
+        authConfig.password = password;
+        localStorage.setItem(AUTH_CONFIG_KEY, JSON.stringify(authConfig));
+        refreshAuthUi();
+        document.getElementById("auth-forgot").hidden = true;
+        document.getElementById("auth-form").hidden = false;
+        document.getElementById("auth-password-input").value = "";
+        document.getElementById("auth-code-input").value = "";
+        document.getElementById("auth-error").textContent = "Mật khẩu đã được đổi. Hãy đăng nhập lại.";
       });
       const STORAGE_KEY = "ankim-jewelry-manager-v1";
       const now = new Date();
@@ -729,6 +810,36 @@
           '<div class="total-row" style="margin-top:14px"><span>Tổng trọng lượng</span><strong>' + number.format(saleWeight(sale)) + ' chỉ</strong></div><div class="total-row grand" style="margin-top:14px"><span>Tổng thanh toán</span><span>' + money(sale.total) + '</span></div>';
         modal("Chi tiết hóa đơn", "Thông tin giao dịch đã thanh toán.", body, '<div class="modal-actions"><button class="btn primary" data-close-modal>Đóng</button></div>');
       }
+      function showSecuritySettings() {
+        const body = '<form id="security-form" class="form-grid">' +
+          '<div class="field"><label for="security-username">Tài khoản</label><input id="security-username" value="' + escapeHtml(authConfig.username) + '" required></div>' +
+          '<div class="field"><label for="security-current-password">Mật khẩu hiện tại</label><input id="security-current-password" type="password" autocomplete="current-password" required></div>' +
+          '<div class="field"><label for="security-new-password">Mật khẩu mới</label><input id="security-new-password" type="password" minlength="8" autocomplete="new-password" placeholder="Tối thiểu 8 ký tự"></div>' +
+          '<div class="field"><label for="security-confirm-password">Nhập lại mật khẩu mới</label><input id="security-confirm-password" type="password" minlength="8" autocomplete="new-password"></div>' +
+          '<div class="field wide"><label><input id="security-two-factor" type="checkbox"' + (authConfig.twoFactor ? " checked" : "") + '> Bật bảo mật hai lớp bằng mã TOTP</label></div>' +
+          '<div class="field wide"><label>Mã khôi phục</label><div style="display:flex;gap:8px"><code style="flex:1;padding:9px;border:1px solid var(--line);border-radius:8px">' + escapeHtml(authConfig.recovery) + '</code></div></div>' +
+          '<p class="help wide">Đổi mật khẩu hoặc tắt hai lớp sẽ áp dụng cho lần đăng nhập tiếp theo.</p>' +
+          '</form>';
+        modal("Tài khoản & bảo mật", "Quản lý thông tin đăng nhập trên thiết bị này.", body, '<div class="modal-actions"><button class="btn" data-close-modal>Hủy</button><button class="btn primary" type="submit" form="security-form">Lưu thay đổi</button></div>');
+        $("#security-form").addEventListener("submit", (event) => {
+          event.preventDefault();
+          const username = $("#security-username").value.trim();
+          const currentPassword = $("#security-current-password").value;
+          const newPassword = $("#security-new-password").value;
+          const confirmPassword = $("#security-confirm-password").value;
+          const twoFactor = $("#security-two-factor").checked;
+          if (!username) { toast("Tài khoản không được để trống.", true); return; }
+          if (currentPassword !== authConfig.password) { toast("Mật khẩu hiện tại không đúng.", true); return; }
+          if (newPassword && (newPassword.length < 8 || newPassword !== confirmPassword)) { toast("Mật khẩu mới phải đủ 8 ký tự và trùng nhau.", true); return; }
+          authConfig.username = username;
+          if (newPassword) authConfig.password = newPassword;
+          authConfig.twoFactor = twoFactor;
+          localStorage.setItem(AUTH_CONFIG_KEY, JSON.stringify(authConfig));
+          refreshAuthUi();
+          closeModal();
+          toast("Đã cập nhật tài khoản và bảo mật.");
+        });
+      }
       function ensureJsQr() {
         if (window.jsQR) return Promise.resolve(true);
         return new Promise((resolve) => {
@@ -929,6 +1040,7 @@
         const goButton = event.target.closest("[data-go]");
         if (goButton) { navigate(goButton.dataset.go); return; }
         const action = event.target.closest("[data-action]")?.dataset.action;
+        if (action === "security-settings") { showSecuritySettings(); return; }
         if (action === "scan") { scanQr(); return; }
         if (action === "scan-photo") { scanProductPhoto(); return; }
         if (action === "select-all-labels") {
