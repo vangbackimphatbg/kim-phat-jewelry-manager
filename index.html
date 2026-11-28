@@ -169,6 +169,26 @@
     .toast { position:fixed; z-index:40; right:22px; bottom:22px; max-width:min(400px,calc(100vw - 32px)); padding:12px 15px; color:white; background:#302f29; border-radius:10px; box-shadow:0 8px 25px #0002; font-size:12px; animation:appear .2s ease-out; }
     .toast.error { background:#a74940; }
     @keyframes appear { from { opacity:0; transform:translateY(7px); } to { opacity:1; transform:none; } }
+    .auth-screen { position:fixed; z-index:100; inset:0; display:grid; place-items:center; padding:18px; background:linear-gradient(145deg,#ede9df,#d8d0bd); }
+    .auth-screen[hidden] { display:none; }
+    .auth-card { width:min(100%,440px); max-height:calc(100vh - 36px); overflow:auto; padding:24px; background:#fff; border:1px solid #e5dfd1; border-radius:18px; box-shadow:0 24px 70px #3d342344; }
+    .auth-brand { display:flex; align-items:center; gap:11px; margin-bottom:18px; }
+    .auth-brand .brand-icon { width:42px; height:42px; }
+    .auth-brand h1 { margin:0; font-family:Georgia,serif; font-size:19px; }
+    .auth-brand p { margin:3px 0 0; color:var(--muted); font-size:10px; text-transform:uppercase; letter-spacing:.08em; }
+    .auth-section { padding:14px; background:var(--panel-soft); border:1px solid var(--line); border-radius:11px; }
+    .auth-section h2 { margin:0 0 8px; font-size:13px; }
+    .auth-credential { display:grid; grid-template-columns:84px minmax(0,1fr) auto; align-items:center; gap:7px; margin-top:7px; }
+    .auth-credential span { color:var(--muted); font-size:10px; }
+    .auth-credential code { min-width:0; overflow:hidden; color:var(--ink); font-size:11px; text-overflow:ellipsis; white-space:nowrap; }
+    .auth-credential button { padding:5px 7px; color:var(--gold-deep); background:#fff; border:1px solid var(--line); border-radius:7px; font-size:9px; cursor:pointer; }
+    .auth-qr { display:flex; align-items:center; gap:10px; margin-top:10px; }
+    .auth-qr img { width:72px; height:72px; border:1px solid var(--line); border-radius:7px; }
+    .auth-qr p { margin:0; color:var(--muted); font-size:10px; line-height:1.5; }
+    .auth-form { display:grid; gap:9px; margin-top:14px; }
+    .auth-form .field input { height:40px; }
+    .auth-form .btn { height:42px; margin-top:3px; }
+    .auth-error { min-height:16px; color:var(--red); font-size:10px; }
     .mobile-brand { display:none; }
     .label-layout { display:grid; grid-template-columns:minmax(260px,.75fr) minmax(0,1.25fr); gap:16px; align-items:start; }
     .label-list { display:grid; gap:8px; }
@@ -276,10 +296,113 @@
   </div>
   <div id="overlay-root"></div>
   <div id="toast-root" aria-live="polite"></div>
+  <div class="auth-screen" id="auth-screen">
+    <section class="auth-card" role="dialog" aria-modal="true" aria-label="Đăng nhập Kim Phát">
+      <div class="auth-brand">
+        <span class="brand-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M5 8.5 8.5 4h7L19 8.5 12 20 5 8.5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M5 8.5h14m-10.5-4 3.5 4 3.5-4M8.5 8.5 12 20l3.5-11.5" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></span>
+        <div><h1>Kim Phát</h1><p>Bảo mật hai lớp</p></div>
+      </div>
+      <div class="auth-section">
+        <h2>Tài khoản quản trị</h2>
+        <div class="auth-credential"><span>Tài khoản</span><code id="auth-username">kimphat</code><button type="button" data-copy-auth="kimphat">Sao chép</button></div>
+        <div class="auth-credential"><span>Mật khẩu</span><code id="auth-password">01205a279a1d</code><button type="button" data-copy-auth="01205a279a1d">Sao chép</button></div>
+        <div class="auth-credential"><span>Bí mật TOTP</span><code id="auth-secret">WGO5JNR6UWAZPOM5RMMW652DQWDERKMG</code><button type="button" data-copy-auth="WGO5JNR6UWAZPOM5RMMW652DQWDERKMG">Sao chép</button></div>
+        <div class="auth-qr">
+          <img src="https://api.qrserver.com/v1/create-qr-code/?size=144x144&amp;data=otpauth%3A%2F%2Ftotp%2FKimPhat%3Aadmin%3Fsecret%3DWGO5JNR6UWAZPOM5RMMW652DQWDERKMG%26issuer%3DKimPhat" alt="QR thiết lập xác thực hai lớp">
+          <p>Quét mã bằng Google Authenticator hoặc quét bí mật TOTP thủ công. Tài khoản và mật khẩu được tạo cho lần sử dụng đầu tiên.</p>
+        </div>
+      </div>
+      <form class="auth-form" id="auth-form">
+        <div class="field"><label for="auth-user-input">Tài khoản</label><input id="auth-user-input" value="kimphat" autocomplete="username" required></div>
+        <div class="field"><label for="auth-password-input">Mật khẩu</label><input id="auth-password-input" type="password" autocomplete="current-password" required></div>
+        <div class="field"><label for="auth-code-input">Mã xác thực 6 số</label><input id="auth-code-input" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code" placeholder="123456" required></div>
+        <p class="auth-error" id="auth-error" role="alert"></p>
+        <button class="btn primary" type="submit">Đăng nhập</button>
+      </form>
+    </section>
+  </div>
 
   <script>
     (() => {
       "use strict";
+      const AUTH_USER = "kimphat";
+      const AUTH_PASSWORD = "01205a279a1d";
+      const AUTH_SECRET = "WGO5JNR6UWAZPOM5RMMW652DQWDERKMG";
+      const AUTH_SESSION_KEY = "kimphat-authenticated-v1";
+      const authScreen = document.getElementById("auth-screen");
+      function base32Decode(secret) {
+        const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+        const cleaned = secret.replace(/=+$/,"").toUpperCase();
+        let bits = "";
+        for (const char of cleaned) {
+          const value = alphabet.indexOf(char);
+          if (value >= 0) bits += value.toString(2).padStart(5,"0");
+        }
+        const bytes = [];
+        for (let i=0; i+8 <= bits.length; i += 8) bytes.push(parseInt(bits.substr(i,8),2));
+        return new Uint8Array(bytes);
+      }
+      async function generateTotp(secret, timestamp=Date.now()) {
+        if (!window.crypto?.subtle) throw new Error("Trình duyệt không hỗ trợ xác thực.");
+        const counter = Math.floor(timestamp / 30000);
+        const counterBytes = new Uint8Array(8);
+        let value = counter;
+        for (let i=7; i>=0; i--) {
+          counterBytes[i] = value & 0xff;
+          value = Math.floor(value / 256);
+        }
+        const key = await crypto.subtle.importKey("raw", base32Decode(secret), { name:"HMAC", hash:"SHA-1" }, false, ["sign"]);
+        const digest = new Uint8Array(await crypto.subtle.sign("HMAC", key, counterBytes));
+        const offset = digest[digest.length - 1] & 0xf;
+        const binary = ((digest[offset] & 0x7f) << 24) |
+          ((digest[offset + 1] & 0xff) << 16) |
+          ((digest[offset + 2] & 0xff) << 8) |
+          (digest[offset + 3] & 0xff);
+        return String(binary % 1000000).padStart(6,"0");
+      }
+      if (sessionStorage.getItem(AUTH_SESSION_KEY) === "1") authScreen.hidden = true;
+      document.querySelectorAll("[data-copy-auth]").forEach((button) => {
+        button.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(button.dataset.copyAuth);
+            button.textContent = "Đã chép";
+            setTimeout(() => { button.textContent = "Sao chép"; }, 1400);
+          } catch {
+            const temporary = document.createElement("textarea");
+            temporary.value = button.dataset.copyAuth;
+            document.body.appendChild(temporary);
+            temporary.select();
+            document.execCommand("copy");
+            temporary.remove();
+          }
+        });
+      });
+      document.getElementById("auth-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const username = document.getElementById("auth-user-input").value.trim();
+        const password = document.getElementById("auth-password-input").value;
+        const code = document.getElementById("auth-code-input").value.trim();
+        const error = document.getElementById("auth-error");
+        if (username !== AUTH_USER || password !== AUTH_PASSWORD) {
+          error.textContent = "Tài khoản hoặc mật khẩu không đúng.";
+          return;
+        }
+        try {
+          const validCodes = [
+            await generateTotp(AUTH_SECRET, Date.now()),
+            await generateTotp(AUTH_SECRET, Date.now() - 30000)
+          ];
+          if (!validCodes.includes(code)) {
+            error.textContent = "Mã xác thực không đúng hoặc đã hết hạn.";
+            return;
+          }
+          sessionStorage.setItem(AUTH_SESSION_KEY, "1");
+          authScreen.hidden = true;
+          error.textContent = "";
+        } catch (authError) {
+          error.textContent = authError.message || "Không thể xác thực.";
+        }
+      });
       const STORAGE_KEY = "ankim-jewelry-manager-v1";
       const now = new Date();
       const dateLabel = new Intl.DateTimeFormat("vi-VN", { weekday:"long", day:"2-digit", month:"long", year:"numeric" }).format(now);
