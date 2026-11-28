@@ -729,8 +729,25 @@
           '<div class="total-row" style="margin-top:14px"><span>Tổng trọng lượng</span><strong>' + number.format(saleWeight(sale)) + ' chỉ</strong></div><div class="total-row grand" style="margin-top:14px"><span>Tổng thanh toán</span><span>' + money(sale.total) + '</span></div>';
         modal("Chi tiết hóa đơn", "Thông tin giao dịch đã thanh toán.", body, '<div class="modal-actions"><button class="btn primary" data-close-modal>Đóng</button></div>');
       }
+      function ensureJsQr() {
+        if (window.jsQR) return Promise.resolve(true);
+        return new Promise((resolve) => {
+          if (document.querySelector('script[data-jsqr-loader]')) {
+            const existing = document.querySelector('script[data-jsqr-loader]');
+            existing.addEventListener("load", () => resolve(Boolean(window.jsQR)), { once:true });
+            existing.addEventListener("error", () => resolve(false), { once:true });
+            return;
+          }
+          const script = document.createElement("script");
+          script.dataset.jsqrLoader = "true";
+          script.src = "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js";
+          script.onload = () => resolve(Boolean(window.jsQR));
+          script.onerror = () => resolve(false);
+          document.head.appendChild(script);
+        });
+      }
       async function scanQr() {
-        if (!("BarcodeDetector" in window) || !navigator.mediaDevices?.getUserMedia) {
+        if (!navigator.mediaDevices?.getUserMedia) {
           modal("Quét mã QR", "Trình duyệt này chưa hỗ trợ quét QR bằng camera.", '<div class="field"><label for="qr-manual">Nhập mã sản phẩm</label><input id="qr-manual" placeholder="Ví dụ: AK-24001" autofocus></div><p class="scan-message">Bạn vẫn có thể nhập mã in trên QR để tìm sản phẩm.</p>', '<div class="modal-actions"><button class="btn" data-close-modal>Hủy</button><button class="btn primary" data-action="lookup-manual">Tìm sản phẩm</button></div>');
           $("[data-action=lookup-manual]").addEventListener("click", () => lookupCode($("#qr-manual").value));
           $("#qr-manual").addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); lookupCode(event.target.value); } });
@@ -747,18 +764,34 @@
           $("#qr-manual").focus();
         });
         try {
-          const detector = new BarcodeDetector({ formats:["qr_code"] });
+          const detector = "BarcodeDetector" in window ? new BarcodeDetector({ formats:["qr_code"] }) : null;
+          const jsQrReady = await ensureJsQr();
           activeStream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:{ ideal:"environment" } }, audio:false });
           const video = $("#scanner-video");
           if (!video) { stopScanner(); return; }
           video.srcObject = activeStream;
           await video.play();
           $("#scan-message").textContent = "Camera đang hoạt động. Hướng QR vào giữa khung hình.";
+          const scanCanvas = document.createElement("canvas");
+          const scanContext = scanCanvas.getContext("2d", { willReadFrequently:true });
           const scan = async () => {
             if (!$("#scanner-video") || !activeStream) return;
             try {
-              const results = await detector.detect(video);
-              if (results.length) { lookupCode(results[0].rawValue); return; }
+              if (detector) {
+                const results = await detector.detect(video);
+                if (results.length) { lookupCode(results[0].rawValue); return; }
+              } else if (jsQrReady && window.jsQR) {
+                const width = Math.min(640, video.videoWidth || 640);
+                const height = Math.round(width * ((video.videoHeight || 480) / (video.videoWidth || 640)));
+                if (width > 0 && height > 0) {
+                  scanCanvas.width = width;
+                  scanCanvas.height = height;
+                  scanContext.drawImage(video, 0, 0, width, height);
+                  const imageData = scanContext.getImageData(0, 0, width, height);
+                  const qr = window.jsQR(imageData.data, width, height, { inversionAttempts:"attemptBoth" });
+                  if (qr?.data) { lookupCode(qr.data); return; }
+                }
+              }
             } catch { /* Continue scanning while the camera adjusts. */ }
             scanFrame = requestAnimationFrame(scan);
           };
@@ -786,11 +819,19 @@
         });
       }
       async function tryDetectQr(source) {
-        if (!("BarcodeDetector" in window)) return null;
         try {
-          const detector = new BarcodeDetector({ formats:["qr_code"] });
-          const results = await detector.detect(source);
-          return results.length ? results[0].rawValue : null;
+          if ("BarcodeDetector" in window) {
+            const detector = new BarcodeDetector({ formats:["qr_code"] });
+            const results = await detector.detect(source);
+            if (results.length) return results[0].rawValue;
+          }
+          if (await ensureJsQr()) {
+            const context = source.getContext("2d", { willReadFrequently:true });
+            const imageData = context.getImageData(0, 0, source.width, source.height);
+            const qr = window.jsQR(imageData.data, source.width, source.height, { inversionAttempts:"attemptBoth" });
+            if (qr?.data) return qr.data;
+          }
+          return null;
         } catch {
           return null;
         }
