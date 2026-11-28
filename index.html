@@ -684,17 +684,18 @@
         const transactions = [...state.tradingTransactions].reverse();
         const summary = (metal, direction) => transactions.filter((item) => item.metal === metal && item.direction === direction).reduce((sum, item) => sum + item.total, 0);
         const quantitySummary = (metal, direction) => transactions.filter((item) => item.metal === metal && item.direction === direction).reduce((sum, item) => sum + item.quantity, 0);
-        const table = transactions.length ? '<div class="table-wrap"><table><thead><tr><th>LOẠI</th><th>VÀNG/BẠC</th><th>SỐ LƯỢNG</th><th>ĐƠN GIÁ</th><th>TỔNG TIỀN</th><th>GHI CHÚ</th><th>THỜI GIAN</th></tr></thead><tbody>' +
-          transactions.map((item) => '<tr><td><span class="badge ' + (item.direction === "buy" ? "low" : "") + '"><i class="badge-dot"></i>' + (item.direction === "buy" ? "Mua vào" : "Bán ra") + '</span></td><td>' + (item.metal === "gold" ? "Vàng" : "Bạc") + '</td><td><strong>' + number.format(item.quantity) + ' ' + escapeHtml(item.unit) + '</strong></td><td>' + money(item.unitPrice) + '/' + escapeHtml(item.unit) + '</td><td><strong>' + money(item.total) + '</strong></td><td>' + escapeHtml(item.note || "—") + '</td><td>' + dateTime(item.createdAt) + '</td></tr>').join("") +
+        const table = transactions.length ? '<div class="table-wrap"><table><thead><tr><th>LOẠI</th><th>VÀNG/BẠC</th><th>SỐ LƯỢNG</th><th>ĐƠN GIÁ</th><th>TỔNG TIỀN</th><th>NGƯỜI BÁN HÀNG</th><th>GHI CHÚ</th><th>THỜI GIAN</th></tr></thead><tbody>' +
+          transactions.map((item) => '<tr><td><span class="badge ' + (item.direction === "buy" ? "low" : "") + '"><i class="badge-dot"></i>' + (item.direction === "buy" ? "Mua vào" : "Bán ra") + '</span></td><td>' + (item.metal === "gold" ? "Vàng" : "Bạc") + '</td><td><strong>' + number.format(item.quantity) + ' ' + escapeHtml(item.unit) + '</strong></td><td>' + money(item.unitPrice) + '/' + escapeHtml(item.unit) + '</td><td><strong>' + money(item.total) + '</strong></td><td>' + escapeHtml(item.sellerName || "—") + '</td><td>' + escapeHtml(item.note || "—") + '</td><td>' + dateTime(item.createdAt) + '</td></tr>').join("") +
           '</tbody></table></div>' : '<div class="empty-state">Chưa có giao dịch mua/bán vàng hoặc bạc.</div>';
         return '<div class="stats" style="margin-bottom:15px"><article class="stat"><div class="stat-head"><span>Mua vàng</span><span class="stat-icon">' + icons.money + '</span></div><div class="stat-value">' + money(summary("gold","buy")) + '</div><div class="stat-note">' + number.format(quantitySummary("gold","buy")) + ' chỉ đã mua</div></article><article class="stat"><div class="stat-head"><span>Bán vàng</span><span class="stat-icon">' + icons.bag + '</span></div><div class="stat-value">' + money(summary("gold","sell")) + '</div><div class="stat-note">' + number.format(quantitySummary("gold","sell")) + ' chỉ đã bán</div></article><article class="stat"><div class="stat-head"><span>Mua bạc</span><span class="stat-icon">' + icons.gem + '</span></div><div class="stat-value">' + money(summary("silver","buy")) + '</div><div class="stat-note">' + number.format(quantitySummary("silver","buy")) + ' gam đã mua</div></article><article class="stat"><div class="stat-head"><span>Bán bạc</span><span class="stat-icon">' + icons.bag + '</span></div><div class="stat-value">' + money(summary("silver","sell")) + '</div><div class="stat-note">' + number.format(quantitySummary("silver","sell")) + ' gam đã bán</div></article></div>' +
-          '<div class="grid-two"><section class="panel"><div class="panel-title"><div><h2>Ghi mua/bán vàng bạc</h2><div class="panel-subtitle">Mua cào, mua trang sức, bán ra hoặc trao đổi</div></div></div><form id="trading-form" class="form-grid">' +
+          '<div class="grid-two"><section class="panel"><div class="panel-title"><div><h2>Ghi mua/bán vàng bạc</h2><div class="panel-subtitle">Mua cào, mua trang sức, bán ra hoặc trao đổi</div></div><button class="btn" type="button" data-action="scan">' + icons.scan + ' Quét QR</button></div><form id="trading-form" class="form-grid">' +
           '<div class="field"><label for="trade-direction">Loại giao dịch</label><select id="trade-direction"><option value="buy">Mua vào</option><option value="sell">Bán ra</option></select></div>' +
           '<div class="field"><label for="trade-metal">Loại kim loại</label><select id="trade-metal"><option value="gold">Vàng</option><option value="silver">Bạc</option></select></div>' +
           '<div class="field"><label for="trade-unit">Đơn vị</label><select id="trade-unit"><option value="chỉ">Chỉ</option><option value="gam">Gam</option><option value="món">Món</option></select></div>' +
           '<div class="field"><label for="trade-quantity">Số lượng *</label><input id="trade-quantity" type="number" min="0.01" step="0.01" required placeholder="Ví dụ: 2,5"></div>' +
           '<div class="field"><label for="trade-unit-price">Đơn giá *</label><input id="trade-unit-price" type="number" min="0" step="1000" required placeholder="VND"></div>' +
-          '<div class="field wide"><label for="trade-note">Ghi chú</label><input id="trade-note" maxlength="100" placeholder="Ví dụ: vàng cào 9999 / bạc 925"></div>' +
+          '<div class="field"><label for="trade-seller">Người bán hàng *</label><input id="trade-seller" maxlength="60" required placeholder="Tên nhân viên"></div>' +
+          '<div class="field"><label for="trade-note">Ghi chú</label><input id="trade-note" maxlength="100" placeholder="Ví dụ: vàng cào 9999 / bạc 925"></div>' +
           '<div class="field wide"><div class="total-row grand"><span>Tổng tiền</span><strong id="trade-total">0 ₫</strong></div></div></form><div class="modal-actions" style="margin-top:12px"><button class="btn primary" type="submit" form="trading-form">Lưu giao dịch</button></div></section>' +
           '<section class="panel"><div class="panel-title"><div><h2>Lịch sử mua/bán</h2><div class="panel-subtitle">' + transactions.length + ' giao dịch đã lưu</div></div></div>' + table + '</section></div>';
       }
@@ -719,12 +720,17 @@
             unit:$("#trade-unit").value,
             quantity:Number(quantity.value),
             unitPrice:Number(unitPrice.value),
+            sellerName:$("#trade-seller").value.trim(),
             note:$("#trade-note").value.trim(),
             total:(Number(quantity.value) || 0) * (Number(unitPrice.value) || 0),
             createdAt:new Date().toISOString()
           };
           if (!Number.isFinite(trade.quantity) || trade.quantity <= 0 || !Number.isFinite(trade.unitPrice) || trade.unitPrice < 0) {
             toast("Vui lòng nhập số lượng và đơn giá hợp lệ.", true);
+            return;
+          }
+          if (!trade.sellerName) {
+            toast("Vui lòng nhập tên người bán hàng.", true);
             return;
           }
           state.tradingTransactions.push(trade);
@@ -1111,6 +1117,30 @@
         if (activeStream) activeStream.getTracks().forEach((track) => track.stop());
         activeStream = null;
       }
+      function lookupTradingCode(raw) {
+        const value = String(raw || "").trim();
+        if (!value) { toast("Vui lòng quét hoặc nhập mã sản phẩm.", true); return; }
+        let code = value;
+        try {
+          const parsed = JSON.parse(value);
+          if (parsed && typeof parsed === "object") code = parsed.code || parsed.id || value;
+        } catch { /* A printed product code is also a valid QR value. */ }
+        const product = state.products.find((item) => item.id.toLowerCase() === String(code).trim().toLowerCase());
+        if (!product) { toast("Không tìm thấy sản phẩm có mã " + code + ".", true); return; }
+        closeModal();
+        const metal = product.metal === "silver" ? "silver" : "gold";
+        const unit = metal === "silver" ? "gam" : "chỉ";
+        $("#trade-metal").value = metal;
+        $("#trade-unit").value = unit;
+        $("#trade-quantity").value = "1";
+        $("#trade-unit-price").value = String(priceOf(product));
+        $("#trade-note").value = product.name + " · " + product.purity;
+        const quantity = $("#trade-quantity");
+        const unitPrice = $("#trade-unit-price");
+        $("#trade-total").textContent = money((Number(quantity.value) || 0) * (Number(unitPrice.value) || 0));
+        $("#trade-seller").focus();
+        toast("Đã điền thông tin từ mã " + product.id + ".");
+      }
       function lookupCode(raw) {
         const value = String(raw || "").trim();
         if (!value) { toast("Vui lòng nhập mã sản phẩm.", true); return; }
@@ -1122,6 +1152,7 @@
         const product = state.products.find((item) => item.id.toLowerCase() === String(code).trim().toLowerCase());
         if (!product) { toast("Không tìm thấy sản phẩm có mã " + code + ".", true); return; }
         closeModal();
+        if (page === "trading") { lookupTradingCode(code); return; }
         if (page !== "sales") navigate("sales");
         addToCart(product.id);
       }
