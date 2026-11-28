@@ -678,7 +678,7 @@
       }
       function cartContent() {
         if (!cart.length) return '<div class="cart-empty">Chưa có sản phẩm trong đơn<br>Chọn một món để bắt đầu.</div>';
-        return cart.map((item) => '<div class="cart-item"><div><div class="cart-name">' + escapeHtml(item.name) + '</div><div class="cart-meta">' + escapeHtml(item.id) + ' · ' + money(item.price) + '/món · ' + number.format(item.weight) + ' ' + (item.weightUnit || "chỉ") + '/món · công ' + money(item.laborPerUnit || 0) + '/' + (item.weightUnit || "chỉ") + '</div></div><div class="cart-right"><div class="qty-control"><button data-qty="' + escapeHtml(item.id) + '" data-delta="-1" aria-label="Giảm số lượng">−</button><span>' + item.qty + '</span><button data-qty="' + escapeHtml(item.id) + '" data-delta="1" aria-label="Tăng số lượng">+</button></div><div class="cart-price">' + money(item.price*item.qty) + '</div><button class="cart-remove" data-remove-cart="' + escapeHtml(item.id) + '" aria-label="Xóa khỏi đơn">×</button></div></div>').join("");
+        return cart.map((item) => '<div class="cart-item"><div><div class="cart-name">' + escapeHtml(item.name) + '</div><div class="cart-meta">' + escapeHtml(item.id) + ' · ' + money(item.price) + '/món · ' + number.format(item.weight) + ' ' + (item.weightUnit || "chỉ") + '/món</div><div class="cart-meta">Kim loại ' + money(item.metalValue || 0) + ' + công ' + money(item.laborValue || 0) + ' + đá ' + money(item.gemValue || 0) + '</div></div><div class="cart-right"><div class="qty-control"><button data-qty="' + escapeHtml(item.id) + '" data-delta="-1" aria-label="Giảm số lượng">−</button><span>' + item.qty + '</span><button data-qty="' + escapeHtml(item.id) + '" data-delta="1" aria-label="Tăng số lượng">+</button></div><div class="cart-price">' + money(item.price*item.qty) + '</div><button class="cart-remove" data-remove-cart="' + escapeHtml(item.id) + '" aria-label="Xóa khỏi đơn">×</button></div></div>').join("");
       }
       function salePhotoContent() {
         if (!salePhotos.length) return "";
@@ -1020,7 +1020,24 @@
         if (existing) {
           if (existing.qty >= product.stock) { toast("Số lượng trong đơn đã bằng tồn kho.", true); return; }
           existing.qty += 1;
-        } else cart.push({ id:product.id, name:product.name, price:priceOf(product), weight:product.weight, weightUnit:product.weightUnit || "chỉ", laborPerUnit:laborPerUnit(product), qty:1 });
+        } else {
+          const unit = product.weightUnit || "chỉ";
+          const metalValue = Math.round((state.prices[product.purity] || 0) * Number(product.weight || 0));
+          const laborValue = laborCost(product);
+          const gemValue = Number(product.gem || 0);
+          cart.push({
+            id:product.id,
+            name:product.name,
+            price:priceOf(product),
+            weight:product.weight,
+            weightUnit:unit,
+            laborPerUnit:laborPerUnit(product),
+            laborValue,
+            metalValue,
+            gemValue,
+            qty:1
+          });
+        }
         render();
         toast("Đã thêm " + product.name + " vào đơn hàng.");
       }
@@ -1158,7 +1175,7 @@
         const sale = state.sales.find((item) => item.id === id);
         if (!sale) return;
         const body = '<div class="help" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:15px"><span>Mã hóa đơn</span><strong>' + escapeHtml(sale.id) + '</strong><span>Khách hàng</span><strong>' + escapeHtml(sale.customer || "Khách lẻ") + '</strong><span>Ngày bán</span><strong>' + dateTime(sale.createdAt) + '</strong><span>Thanh toán</span><strong>' + escapeHtml(sale.payment) + '</strong></div>' +
-          '<div class="table-wrap"><table><thead><tr><th>SẢN PHẨM</th><th>SỐ LƯỢNG / TRỌNG LƯỢNG</th><th>THÀNH TIỀN</th></tr></thead><tbody>' + sale.items.map((item) => '<tr><td>' + escapeHtml(item.name) + '<span class="product-code">' + escapeHtml(item.id) + '</span></td><td>' + item.qty + ' món · ' + number.format(item.qty * itemWeight(item)) + ' chỉ</td><td>' + money(item.price * item.qty) + '</td></tr>').join("") + '</tbody></table></div>' +
+          '<div class="table-wrap"><table><thead><tr><th>SẢN PHẨM</th><th>SỐ LƯỢNG / TRỌNG LƯỢNG</th><th>CẤU THÀNH GIÁ</th><th>THÀNH TIỀN</th></tr></thead><tbody>' + sale.items.map((item) => '<tr><td>' + escapeHtml(item.name) + '<span class="product-code">' + escapeHtml(item.id) + '</span></td><td>' + item.qty + ' món · ' + number.format(item.qty * itemWeight(item)) + ' ' + (item.weightUnit || "chỉ") + '</td><td>Kim loại ' + money(item.metalValue || 0) + '<br>Công ' + money(item.laborValue || 0) + '<br>Đá ' + money(item.gemValue || 0) + '</td><td>' + money(item.price * item.qty) + '</td></tr>').join("") + '</tbody></table></div>' +
           ((sale.photos || []).length ? '<p class="help" style="margin:14px 0 7px">Ảnh sản phẩm đã chụp</p><div class="photo-preview" style="grid-template-columns:repeat(3,82px)">' + sale.photos.map((photo, index) => '<div class="photo-preview-item"><img src="' + photo + '" alt="Ảnh hóa đơn ' + (index + 1) + '"></div>').join("") + '</div>' : "") +
           '<div class="total-row" style="margin-top:14px"><span>Tổng trọng lượng</span><strong>' + number.format(saleWeight(sale)) + ' chỉ</strong></div><div class="total-row"><span>Tạm tính</span><strong>' + money(sale.subtotal || sale.total) + '</strong></div><div class="total-row"><span>Giảm giá</span><strong>' + money(sale.discount || 0) + '</strong></div><div class="total-row grand" style="margin-top:14px"><span>Tổng thanh toán</span><span>' + money(sale.total) + '</span></div>';
         modal("Chi tiết hóa đơn", "Thông tin giao dịch đã thanh toán.", body, '<div class="modal-actions"><button class="btn" data-action="print-sale">In phiếu</button><button class="btn primary" data-close-modal>Đóng</button></div>');
