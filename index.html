@@ -226,7 +226,7 @@
       .shell { display:block; padding-bottom:67px; }
       .sidebar { position:fixed; z-index:10; right:0; bottom:0; left:0; height:62px; display:block; padding:0 7px; background:#fff; border-top:1px solid var(--line); border-right:0; }
       .brand,.nav-label,.sidebar-bottom { display:none; }
-      .nav { height:100%; display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); align-items:center; gap:2px; }
+      .nav { height:100%; display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); align-items:center; gap:2px; }
       .nav button { height:51px; flex-direction:column; justify-content:center; gap:3px; padding:3px 1px; border-radius:8px; font-size:9px; }
       .nav svg { width:17px; height:17px; }
       .main { padding:21px 14px 28px; }
@@ -289,6 +289,7 @@
         <button data-page="prices"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3v18m4-13.5c0-1.7-1.8-3-4-3s-4 1.3-4 3 1.3 2.5 4 3 4 1.3 4 3-1.8 3-4 3-4-1.3-4-3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>Giá vàng</button>
         <button data-page="labels"><svg viewBox="0 0 24 24" fill="none"><path d="M20 13 13 20l-9-9V4h7l9 9Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="8" cy="8" r="1.2" fill="currentColor"/></svg>Làm tem</button>
         <button data-page="trading"><svg viewBox="0 0 24 24" fill="none"><path d="M4 7h16M4 17h16M7 4v6m10 4v6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="m8 10-4 4 4 4m8-12 4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Mua/Bán</button>
+        <button data-page="operations"><svg viewBox="0 0 24 24" fill="none"><path d="M4 5h16v14H4V5Z" stroke="currentColor" stroke-width="1.6"/><path d="M8 9h8M8 13h5M8 17h3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>Vận hành</button>
       </nav>
       <div class="sidebar-bottom"><span class="online-dot"></span>Dữ liệu được lưu an toàn<br>ngay trên thiết bị này.</div>
     </aside>
@@ -502,6 +503,8 @@
       };
       const initialState = {
         prices: { "24K": 8950000, "18K": 6760000, "14K": 5220000, "10K": 3710000, "S999": 30000, "S925": 26000 },
+        buyPrices: { "24K": 8700000, "18K": 6500000, "14K": 5000000, "10K": 3500000, "S999": 28000, "S925": 24000 },
+        priceHistory: [],
         laborDefaults: { "24K":180000, "18K":566667, "14K":437500, "10K":272727, "S999":50000, "S925":40000 },
         priceUpdated: new Date().toISOString(),
         products: [
@@ -516,7 +519,16 @@
         ],
         sales: [],
         inventoryMovements: [],
-        tradingTransactions: []
+        tradingTransactions: [],
+        stockTransfers: [],
+        stockChecks: [],
+        customers: [],
+        warranties: [],
+        repairs: [],
+        cashShifts: [],
+        auditLogs: [],
+        staff: [{ id:"NV001", name:"Quản lý", role:"admin", active:true }],
+        settings: { invoiceTitle:"PHIẾU BÁN HÀNG", labelTitle:"KIM PHÁT", showCost:false }
       };
       let state;
       try {
@@ -527,6 +539,17 @@
       }
       state.inventoryMovements = state.inventoryMovements || [];
       state.tradingTransactions = state.tradingTransactions || [];
+      state.buyPrices = state.buyPrices || { "24K":8700000, "18K":6500000, "14K":5000000, "10K":3500000, "S999":28000, "S925":24000 };
+      state.priceHistory = state.priceHistory || [];
+      state.stockTransfers = state.stockTransfers || [];
+      state.stockChecks = state.stockChecks || [];
+      state.customers = state.customers || [];
+      state.warranties = state.warranties || [];
+      state.repairs = state.repairs || [];
+      state.cashShifts = state.cashShifts || [];
+      state.auditLogs = state.auditLogs || [];
+      state.staff = state.staff || [{ id:"NV001", name:"Quản lý", role:"admin", active:true }];
+      state.settings = state.settings || { invoiceTitle:"PHIẾU BÁN HANG", labelTitle:"KIM PHÁT", showCost:false };
       state.prices["S999"] = state.prices["S999"] || 30000;
       state.prices["S925"] = state.prices["S925"] || 26000;
       state.laborDefaults = state.laborDefaults || { "24K":180000, "18K":566667, "14K":437500, "10K":272727, "S999":50000, "S925":40000 };
@@ -541,6 +564,10 @@
         product.weightUnit = product.weightUnit || (product.metal === "silver" ? "g" : "chỉ");
         product.sold = Number.isInteger(product.sold) ? product.sold : state.sales.reduce((sum, sale) => sum + sale.items.filter((item) => item.id === product.id).reduce((count, item) => count + item.qty, 0), 0);
         product.received = Number.isInteger(product.received) ? product.received : product.stock + product.sold;
+        product.grossWeight = Number.isFinite(product.grossWeight) ? product.grossWeight : product.weight;
+        product.metalWeight = Number.isFinite(product.metalWeight) ? product.metalWeight : product.weight;
+        product.location = product.location || "";
+        product.image = product.image || "";
         if (!Number.isFinite(product.laborPerChi)) {
           product.laborPerChi = product.weight > 0 ? Math.round((product.labor || 0) / product.weight) : 0;
         }
@@ -561,6 +588,7 @@
       let searchTerm = "";
       const labelSelection = {};
       let salePhotos = [];
+      let saleDiscount = 0;
       let toastTimer;
       let activeStream = null;
       let scanFrame = null;
@@ -592,7 +620,7 @@
         toastTimer = setTimeout(() => { root.innerHTML = ""; }, 3200);
       }
       function pageHeading() {
-        const titles = { dashboard:"Tổng quan", sales:"Bán hàng", products:"Sản phẩm", history:"Giao dịch", prices:"Giá vàng hôm nay", labels:"Làm tem sản phẩm", trading:"Mua/Bán vàng bạc" };
+        const titles = { dashboard:"Tổng quan", sales:"Bán hàng", products:"Sản phẩm", history:"Giao dịch", prices:"Giá vàng hôm nay", labels:"Làm tem sản phẩm", trading:"Mua/Bán vàng bạc", operations:"Vận hành cửa hàng" };
         $("#page-title").textContent = titles[page];
         $("#page-date").textContent = dateLabel.charAt(0).toUpperCase() + dateLabel.slice(1);
         $("#today-chip").textContent = shortDate;
@@ -606,7 +634,7 @@
         return Object.keys(state.prices).map((karat) => {
           const silver = karat.startsWith("S");
           const detail = silver ? "bạc " + karat.slice(1) : "vàng " + (karat === "24K" ? "9999" : karat === "18K" ? "750" : karat === "14K" ? "585" : "416");
-          return '<div class="price-tile"><div class="price-purity">' + karat + ' · ' + detail + '</div><div class="price-value">' + money(state.prices[karat]) + '</div><div class="price-unit">mỗi ' + (silver ? "gam" : "chỉ") + ' · giá bán</div><div class="price-change">Cập nhật hôm nay</div></div>';
+          return '<div class="price-tile"><div class="price-purity">' + karat + ' · ' + detail + '</div><div class="price-value">' + money(state.buyPrices?.[karat] || 0) + ' / ' + money(state.prices[karat]) + '</div><div class="price-unit">mỗi ' + (silver ? "gam" : "chỉ") + ' · mua / bán</div><div class="price-change">Cập nhật hôm nay</div></div>';
         }).join("");
       }
       function recentSalesTable(sales) {
@@ -645,7 +673,8 @@
       }
       function productCard(product) {
         const unit=product.weightUnit || "chỉ";
-        return '<button class="product-card" type="button" data-add-cart="' + escapeHtml(product.id) + '"' + (product.stock <= 0 ? " disabled" : "") + '><div class="product-card-top"><div><h3>' + escapeHtml(product.name) + '</h3><p>' + escapeHtml(product.id) + ' · ' + escapeHtml(product.purity) + ' · ' + number.format(product.weight) + ' ' + unit + '/món</p></div><span class="product-stock">' + (product.stock <= 0 ? "Hết hàng" : "Còn " + product.stock + " món · " + number.format(product.stock * product.weight) + " " + unit) + '</span></div><div class="product-price">' + money(priceOf(product)) + '</div><div class="product-stock">Công ' + money(laborPerUnit(product)) + '/' + unit + '</div></button>';
+        const image = product.image ? '<img src="' + escapeHtml(product.image) + '" alt="" style="width:42px;height:42px;object-fit:cover;border-radius:8px" onerror="this.hidden=true">' : "";
+        return '<button class="product-card" type="button" data-add-cart="' + escapeHtml(product.id) + '"' + (product.stock <= 0 ? " disabled" : "") + '><div class="product-card-top"><div style="display:flex;gap:8px">' + image + '<div><h3>' + escapeHtml(product.name) + '</h3><p>' + escapeHtml(product.id) + ' · ' + escapeHtml(product.purity) + ' · ' + number.format(product.weight) + ' ' + unit + '/món</p></div></div><span class="product-stock">' + (product.stock <= 0 ? "Hết hàng" : "Còn " + product.stock + " món · " + number.format(product.stock * product.weight) + " " + unit) + '</span></div><div class="product-price">' + money(priceOf(product)) + '</div><div class="product-stock">Công ' + money(laborPerUnit(product)) + '/' + unit + '</div></button>';
       }
       function cartContent() {
         if (!cart.length) return '<div class="cart-empty">Chưa có sản phẩm trong đơn<br>Chọn một món để bắt đầu.</div>';
@@ -664,8 +693,8 @@
           '<div class="toolbar"><input class="input-search" id="sale-search" type="search" placeholder="Tìm tên, mã sản phẩm..." value="' + escapeHtml(searchTerm) + '"><div class="toolbar-right"><button class="btn" data-action="manual-code">Nhập mã</button><button class="btn" data-action="scan-photo">Chụp ảnh</button></div></div>' +
           '<div class="product-grid">' + (products.length ? products.map(productCard).join("") : '<div class="empty-state" style="grid-column:1/-1">Không tìm thấy sản phẩm phù hợp.</div>') + '</div></section>' +
           '<section class="panel"><div class="panel-title"><div><h2>Đơn hàng mới</h2><div class="panel-subtitle">Giá tính theo bảng giá vàng hiện tại</div></div><button class="btn ghost" data-action="clear-cart">Xóa đơn</button></div>' +
-          '<div id="cart-items">' + cartContent() + '</div><div class="cart-total"><div class="total-row"><span>Tổng trọng lượng</span><strong>' + number.format(totalWeight) + ' chỉ</strong></div><div class="total-row"><span>Tạm tính</span><span>' + money(subtotal) + '</span></div><div class="total-row"><span>Thuế</span><span>Đã bao gồm</span></div><div class="total-row grand"><span>Tổng thanh toán</span><span>' + money(subtotal) + '</span></div></div>' +
-          '<div class="checkout-fields"><div class="field"><label>Ảnh sản phẩm (tối đa 3 ảnh)</label><button class="btn" type="button" data-action="scan-photo">Chụp / tải ảnh</button>' + salePhotoContent() + '</div><div class="field"><label for="customer-name">Tên khách hàng (không bắt buộc)</label><input id="customer-name" placeholder="Khách lẻ"></div><div class="field"><label for="payment-method">Phương thức thanh toán</label><select id="payment-method"><option value="Tiền mặt">Tiền mặt</option><option value="Chuyển khoản">Chuyển khoản</option><option value="Thẻ">Thẻ</option></select></div><button class="btn primary" data-action="checkout"' + (cart.length ? "" : " disabled") + '>Hoàn tất thanh toán · ' + money(subtotal) + '</button></div></section></div>';
+          '<div id="cart-items">' + cartContent() + '</div><div class="cart-total"><div class="total-row"><span>Tổng trọng lượng</span><strong>' + number.format(totalWeight) + ' chỉ</strong></div><div class="total-row"><span>Tạm tính</span><span>' + money(subtotal) + '</span></div><div class="total-row"><span>Giảm giá</span><span>' + money(saleDiscount) + '</span></div><div class="total-row"><span>Thuế</span><span>Đã bao gồm</span></div><div class="total-row grand"><span>Tổng thanh toán</span><span>' + money(Math.max(0,subtotal - saleDiscount)) + '</span></div></div>' +
+          '<div class="checkout-fields"><div class="field"><label>Ảnh sản phẩm (tối đa 3 ảnh)</label><button class="btn" type="button" data-action="scan-photo">Chụp / tải ảnh</button>' + salePhotoContent() + '</div><div class="field"><label for="sale-discount">Giảm giá (VND)</label><input id="sale-discount" type="number" min="0" step="1000" value="' + saleDiscount + '"></div><div class="field"><label for="customer-name">Tên khách hàng (không bắt buộc)</label><input id="customer-name" placeholder="Khách lẻ"></div><div class="field"><label for="payment-method">Phương thức thanh toán</label><select id="payment-method"><option value="Tiền mặt">Tiền mặt</option><option value="Chuyển khoản">Chuyển khoản</option><option value="Thẻ">Thẻ</option></select></div><button class="btn primary" data-action="checkout"' + (cart.length ? "" : " disabled") + '>Hoàn tất thanh toán · ' + money(Math.max(0,subtotal - saleDiscount)) + '</button></div></section></div>';
       }
       function historyPage() {
         const rows = [...state.sales].reverse();
@@ -739,6 +768,206 @@
           toast("Đã lưu giao dịch " + (trade.direction === "buy" ? "mua vào" : "bán ra") + ".");
         });
       }
+      function operationsPage() {
+        const productOptions = state.products.map((product) => '<option value="' + escapeHtml(product.id) + '">' + escapeHtml(product.name) + ' · ' + escapeHtml(product.id) + '</option>').join("");
+        const customerOptions = state.customers.map((customer) => '<option value="' + escapeHtml(customer.id) + '">' + escapeHtml(customer.name) + ' · ' + escapeHtml(customer.phone) + '</option>').join("");
+        const recentTransfers = [...state.stockTransfers].reverse().slice(0,5);
+        const recentChecks = [...state.stockChecks].reverse().slice(0,5);
+        const repairs = [...state.repairs].reverse().slice(0,8);
+        const shifts = [...state.cashShifts].reverse().slice(0,5);
+        const audits = [...state.auditLogs].reverse().slice(0,8);
+        return '<div class="grid-two">' +
+          '<section class="panel"><div class="panel-title"><div><h2>Đổi vàng cũ lấy vàng mới</h2><div class="panel-subtitle">Một phiếu ghi vàng cũ nhận vào và món mới giao ra</div></div></div><form id="exchange-form" class="form-grid">' +
+          '<div class="field"><label for="exchange-customer">Khách hàng</label><input id="exchange-customer" maxlength="80" placeholder="Tên khách hàng"></div>' +
+          '<div class="field"><label for="exchange-seller">Nhân viên thực hiện *</label><input id="exchange-seller" maxlength="60" placeholder="Tên nhân viên" required></div>' +
+          '<div class="field"><label for="exchange-old-purity">Loại vàng cũ</label><select id="exchange-old-purity"><option>24K</option><option>18K</option><option>14K</option><option>10K</option></select></div>' +
+          '<div class="field"><label for="exchange-old-weight">Trọng lượng vàng cũ (chỉ)</label><input id="exchange-old-weight" type="number" min="0.01" step="0.01" required></div>' +
+          '<div class="field"><label for="exchange-old-price">Đơn giá mua vàng cũ</label><input id="exchange-old-price" type="number" min="0" step="10000" required></div>' +
+          '<div class="field"><label for="exchange-new-product">Món vàng mới</label><select id="exchange-new-product">' + productOptions + '</select></div>' +
+          '<div class="field wide"><div class="total-row"><span>Giá trị vàng cũ</span><strong id="exchange-old-value">0 ₫</strong></div><div class="total-row"><span>Giá trị món mới</span><strong id="exchange-new-value">0 ₫</strong></div><div class="total-row grand"><span>Khách trả thêm / (Tiệm hoàn)</span><strong id="exchange-difference">0 ₫</strong></div></div>' +
+          '</form><div class="modal-actions" style="margin-top:12px"><button class="btn primary" type="submit" form="exchange-form">Lưu phiếu đổi vàng</button></div></section>' +
+          '<section class="panel"><div class="panel-title"><div><h2>Khách hàng & hậu mãi</h2><div class="panel-subtitle">Tra cứu, bảo hành và sửa trang sức</div></div></div><form id="customer-form" class="form-grid">' +
+          '<div class="field"><label for="customer-name">Tên khách hàng *</label><input id="customer-name" required></div><div class="field"><label for="customer-phone">Số điện thoại *</label><input id="customer-phone" required></div>' +
+          '<div class="field wide"><button class="btn primary" type="submit">Lưu khách hàng</button></div></form>' +
+          '<div class="table-wrap" style="margin-top:10px"><table><thead><tr><th>TÊN KHÁCH</th><th>SỐ ĐIỆN THOẠI</th><th>SỐ GIAO DỊCH</th></tr></thead><tbody>' + (state.customers.length ? state.customers.map((customer) => '<tr><td>' + escapeHtml(customer.name) + '</td><td>' + escapeHtml(customer.phone) + '</td><td>' + (state.sales.filter((sale) => sale.customer === customer.name).length + state.tradingTransactions.filter((trade) => trade.customer === customer.name).length) + '</td></tr>').join("") : '<tr><td colspan="3" class="help">Chưa có khách hàng.</td></tr>') + '</tbody></table></div>' +
+          '<form id="warranty-form" class="form-grid" style="margin-top:12px"><div class="field"><label for="warranty-customer">Khách hàng</label><select id="warranty-customer">' + customerOptions + '</select></div><div class="field"><label for="warranty-product">Sản phẩm bảo hành</label><input id="warranty-product" maxlength="80" placeholder="Mã hoặc tên sản phẩm"></div><div class="field wide"><label for="warranty-end">Ngày hết bảo hành</label><input id="warranty-end" type="date"></div><div class="field wide"><button class="btn" type="submit">Lưu bảo hành</button></div></form>' +
+          '<div class="table-wrap" style="margin-top:8px"><table><thead><tr><th>KHÁCH</th><th>SẢN PHẨM</th><th>HẾT BẢO HÀNH</th></tr></thead><tbody>' + (state.warranties.length ? state.warranties.slice().reverse().slice(0,5).map((warranty) => '<tr><td>' + escapeHtml(warranty.customerName) + '</td><td>' + escapeHtml(warranty.product) + '</td><td>' + escapeHtml(warranty.endDate) + '</td></tr>').join("") : '<tr><td colspan="3" class="help">Chưa có bảo hành.</td></tr>') + '</tbody></table></div>' +
+          '<form id="repair-form" class="form-grid" style="margin-top:12px"><div class="field"><label for="repair-customer">Khách hàng</label><select id="repair-customer">' + customerOptions + '</select></div><div class="field"><label for="repair-date">Hẹn ngày trả</label><input id="repair-date" type="date"></div><div class="field wide"><label for="repair-note">Nội dung nhận/sửa</label><input id="repair-note" maxlength="120" placeholder="Ví dụ: vệ sinh, hàn móc, thay đá"></div><div class="field wide"><button class="btn" type="submit">Lưu phiếu nhận/sửa</button></div></form>' +
+          '<div class="table-wrap" style="margin-top:8px"><table><thead><tr><th>KHÁCH</th><th>NỘI DUNG</th><th>HẸN TRẢ</th><th>TRẠNG THÁI</th></tr></thead><tbody>' + (repairs.length ? repairs.map((repair) => '<tr><td>' + escapeHtml(repair.customerName) + '</td><td>' + escapeHtml(repair.note) + '</td><td>' + escapeHtml(repair.returnDate || "—") + '</td><td>' + escapeHtml(repair.status) + '</td></tr>').join("") : '<tr><td colspan="4" class="help">Chưa có phiếu sửa.</td></tr>') + '</tbody></table></div></section>' +
+          '<section class="panel"><div class="panel-title"><div><h2>Kho & kiểm kê</h2><div class="panel-subtitle">Chuyển quầy/két và đối soát tồn kho</div></div></div><form id="transfer-form" class="form-grid">' +
+          '<div class="field wide"><label for="transfer-product">Sản phẩm</label><select id="transfer-product">' + productOptions + '</select></div><div class="field"><label for="transfer-from">Từ vị trí</label><input id="transfer-from" value="Quầy"></div><div class="field"><label for="transfer-to">Đến vị trí</label><input id="transfer-to" value="Két"></div><div class="field wide"><label for="transfer-qty">Số lượng món</label><input id="transfer-qty" type="number" min="1" step="1" value="1"></div><div class="field wide"><button class="btn" type="submit">Ghi chuyển kho</button></div></form>' +
+          '<div class="table-wrap" style="margin-top:8px"><table><thead><tr><th>SẢN PHẨM</th><th>SL</th><th>CHUYỂN</th><th>THỜI GIAN</th></tr></thead><tbody>' + (recentTransfers.length ? recentTransfers.map((item) => '<tr><td>' + escapeHtml(item.productName) + '</td><td>' + item.quantity + '</td><td>' + escapeHtml(item.from) + ' → ' + escapeHtml(item.to) + '</td><td>' + dateTime(item.createdAt) + '</td></tr>').join("") : '<tr><td colspan="4" class="help">Chưa có chuyển kho.</td></tr>') + '</tbody></table></div>' +
+          '<form id="check-form" class="form-grid" style="margin-top:12px"><div class="field"><label for="check-product">Sản phẩm kiểm kê</label><select id="check-product">' + productOptions + '</select></div><div class="field"><label for="check-actual">Số thực đếm</label><input id="check-actual" type="number" min="0" step="1" required></div><div class="field wide"><button class="btn" type="submit">Lưu kiểm kê</button></div></form>' +
+          '<div class="table-wrap" style="margin-top:8px"><table><thead><tr><th>SẢN PHẨM</th><th>SỔ SÁCH</th><th>THỰC ĐẾM</th><th>CHÊNH LỆCH</th></tr></thead><tbody>' + (recentChecks.length ? recentChecks.map((item) => '<tr><td>' + escapeHtml(item.productName) + '</td><td>' + item.expected + '</td><td>' + item.actual + '</td><td>' + (item.difference > 0 ? "+" : "") + item.difference + '</td></tr>').join("") : '<tr><td colspan="4" class="help">Chưa có kiểm kê.</td></tr>') + '</tbody></table></div></section>' +
+          '<section class="panel"><div class="panel-title"><div><h2>Sổ quỹ & chốt ca</h2><div class="panel-subtitle">Tiền mặt đầu ca, thu chi và đối soát</div></div></div><form id="cash-form" class="form-grid">' +
+          '<div class="field"><label for="cash-opening">Tiền đầu ca</label><input id="cash-opening" type="number" min="0" step="1000" value="0"></div><div class="field"><label for="cash-in">Thu tiền mặt</label><input id="cash-in" type="number" min="0" step="1000" value="0"></div><div class="field"><label for="cash-out">Chi tiền mặt</label><input id="cash-out" type="number" min="0" step="1000" value="0"></div><div class="field"><label for="cash-bank">Chuyển khoản</label><input id="cash-bank" type="number" min="0" step="1000" value="0"></div><div class="field"><label for="cash-actual">Tiền thực đếm</label><input id="cash-actual" type="number" min="0" step="1000" value="0"></div><div class="field wide"><label for="cash-note">Ghi chú ca</label><input id="cash-note" maxlength="120"></div><div class="field wide"><button class="btn primary" type="submit">Chốt ca</button></div></form>' +
+          '<div class="table-wrap" style="margin-top:8px"><table><thead><tr><th>CA</th><th>ĐỀ XUẤT</th><th>THỰC ĐẾM</th><th>CHÊNH LỆCH</th></tr></thead><tbody>' + (shifts.length ? shifts.map((shift) => '<tr><td>' + dateTime(shift.createdAt) + '</td><td>' + money(shift.expected) + '</td><td>' + money(shift.actual) + '</td><td>' + money(shift.difference) + '</td></tr>').join("") : '<tr><td colspan="4" class="help">Chưa chốt ca.</td></tr>') + '</tbody></table></div></section>' +
+          '<section class="panel"><div class="panel-title"><div><h2>Báo cáo & nhân viên</h2><div class="panel-subtitle">Xuất dữ liệu, phân quyền và lịch sử thao tác</div></div></div>' +
+          '<div class="toolbar"><button class="btn" data-action="export-sales">Xuất bán hàng CSV</button><button class="btn" data-action="export-inventory">Xuất tồn kho CSV</button><button class="btn" data-action="export-trading">Xuất mua/bán CSV</button></div>' +
+          '<form id="staff-form" class="form-grid" style="margin-top:10px"><div class="field"><label for="staff-name">Tên nhân viên *</label><input id="staff-name" required></div><div class="field"><label for="staff-role">Quyền</label><select id="staff-role"><option value="cashier">Thu ngân</option><option value="inventory">Kho</option><option value="manager">Quản lý</option><option value="admin">Toàn quyền</option></select></div><div class="field wide"><button class="btn" type="submit">Thêm nhân viên</button></div></form>' +
+          '<div class="table-wrap" style="margin-top:8px"><table><thead><tr><th>MÃ</th><th>TÊN</th><th>QUYỀN</th></tr></thead><tbody>' + (state.staff.length ? state.staff.map((staff) => '<tr><td>' + escapeHtml(staff.id) + '</td><td>' + escapeHtml(staff.name) + '</td><td>' + escapeHtml(staff.role) + '</td></tr>').join("") : '<tr><td colspan="3" class="help">Chưa có nhân viên.</td></tr>') + '</tbody></table></div>' +
+          '<div class="table-wrap" style="margin-top:8px"><table><thead><tr><th>THAO TÁC</th><th>CHỨC NĂNG</th><th>THỜI GIAN</th></tr></thead><tbody>' + (audits.length ? audits.map((audit) => '<tr><td>' + escapeHtml(audit.action) + '</td><td>' + escapeHtml(audit.module) + '</td><td>' + dateTime(audit.createdAt) + '</td></tr>').join("") : '<tr><td colspan="3" class="help">Chưa có nhật ký.</td></tr>') + '</tbody></table></div></section>' +
+          '</div>';
+      }
+      function addAudit(action, module) {
+        state.auditLogs.push({ action, module, createdAt:new Date().toISOString() });
+        save();
+      }
+      function downloadCsv(filename, rows) {
+        const escapeCsv = (value) => '"' + String(value ?? "").replace(/"/g,'""') + '"';
+        const csv = rows.map((row) => row.map(escapeCsv).join(",")).join("\r\n");
+        const blob = new Blob(["\ufeff" + csv], { type:"text/csv;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+      function attachOperationsHandlers() {
+        const oldWeight = $("#exchange-old-weight");
+        const oldPrice = $("#exchange-old-price");
+        const newProduct = $("#exchange-new-product");
+        const updateExchange = () => {
+          const oldValue = (Number(oldWeight?.value) || 0) * (Number(oldPrice?.value) || 0);
+          const product = state.products.find((item) => item.id === newProduct?.value);
+          const newValue = product ? priceOf(product) : 0;
+          $("#exchange-old-value").textContent = money(oldValue);
+          $("#exchange-new-value").textContent = money(newValue);
+          $("#exchange-difference").textContent = money(newValue - oldValue);
+        };
+        oldWeight?.addEventListener("input", updateExchange);
+        oldPrice?.addEventListener("input", updateExchange);
+        newProduct?.addEventListener("change", updateExchange);
+        updateExchange();
+
+        $("#exchange-form")?.addEventListener("submit", (event) => {
+          event.preventDefault();
+          const seller = $("#exchange-seller").value.trim();
+          if (!seller) { toast("Vui lòng nhập tên nhân viên.", true); return; }
+          const product = state.products.find((item) => item.id === newProduct.value);
+          if (!product || product.stock <= 0) { toast("Món mới không đủ tồn kho.", true); return; }
+          const oldValue = (Number(oldWeight.value) || 0) * (Number(oldPrice.value) || 0);
+          const newValue = priceOf(product);
+          state.tradingTransactions.push({
+            id:"DX-" + new Date().toISOString().slice(2,10).replace(/-/g,"") + "-" + String(Date.now()).slice(-4),
+            direction:"exchange",
+            metal:"gold",
+            unit:"chỉ",
+            quantity:Number(oldWeight.value),
+            unitPrice:Number(oldPrice.value),
+            sellerName:seller,
+            customer:$("#exchange-customer").value.trim(),
+            note:"Đổi " + oldWeight.value + " chỉ " + $("#exchange-old-purity").value + " lấy " + product.name,
+            total:newValue - oldValue,
+            oldValue,
+            newValue,
+            productId:product.id,
+            createdAt:new Date().toISOString()
+          });
+          product.stock -= 1;
+          product.sold = (product.sold || 0) + 1;
+          addAudit("Lưu phiếu đổi vàng", "Đổi vàng");
+          save();
+          render();
+          toast("Đã lưu phiếu đổi vàng.");
+        });
+
+        $("#customer-form")?.addEventListener("submit", (event) => {
+          event.preventDefault();
+          const name = $("#customer-name").value.trim();
+          const phone = $("#customer-phone").value.trim();
+          if (!name || !phone) { toast("Vui lòng nhập đủ tên và số điện thoại.", true); return; }
+          if (state.customers.some((customer) => customer.phone === phone)) { toast("Số điện thoại đã tồn tại.", true); return; }
+          state.customers.push({ id:"KH-" + String(Date.now()).slice(-6), name, phone, createdAt:new Date().toISOString() });
+          addAudit("Thêm khách hàng", "Khách hàng");
+          save();
+          render();
+          toast("Đã lưu khách hàng.");
+        });
+
+        $("#warranty-form")?.addEventListener("submit", (event) => {
+          event.preventDefault();
+          const customer = state.customers.find((item) => item.id === $("#warranty-customer").value);
+          const product = $("#warranty-product").value.trim();
+          const endDate = $("#warranty-end").value;
+          if (!customer || !product || !endDate) { toast("Vui lòng nhập đủ thông tin bảo hành.", true); return; }
+          state.warranties.push({ id:"BH-" + String(Date.now()).slice(-6), customerId:customer.id, customerName:customer.name, product, endDate, createdAt:new Date().toISOString() });
+          addAudit("Thêm bảo hành", "Hậu mãi");
+          save();
+          render();
+          toast("Đã lưu thông tin bảo hành.");
+        });
+
+        $("#repair-form")?.addEventListener("submit", (event) => {
+          event.preventDefault();
+          const customerSelect = $("#repair-customer");
+          const customer = state.customers.find((item) => item.id === customerSelect.value);
+          const note = $("#repair-note").value.trim();
+          if (!customer || !note) { toast("Vui lòng chọn khách hàng và nội dung sửa.", true); return; }
+          state.repairs.push({ id:"SC-" + String(Date.now()).slice(-6), customerId:customer.id, customerName:customer.name, note, returnDate:$("#repair-date").value, status:"Đang xử lý", createdAt:new Date().toISOString() });
+          addAudit("Thêm phiếu sửa trang sức", "Hậu mãi");
+          save();
+          render();
+          toast("Đã lưu phiếu nhận/sửa.");
+        });
+
+        $("#transfer-form")?.addEventListener("submit", (event) => {
+          event.preventDefault();
+          const product = state.products.find((item) => item.id === $("#transfer-product").value);
+          const quantity = Number($("#transfer-qty").value);
+          if (!product || !Number.isInteger(quantity) || quantity < 1) { toast("Thông tin chuyển kho không hợp lệ.", true); return; }
+          if (quantity > product.stock) { toast("Số lượng chuyển vượt quá tồn kho.", true); return; }
+          state.stockTransfers.push({ productId:product.id, productName:product.name, quantity, from:$("#transfer-from").value.trim(), to:$("#transfer-to").value.trim(), createdAt:new Date().toISOString() });
+          addAudit("Chuyển kho " + quantity + " món", "Kho");
+          save();
+          render();
+          toast("Đã ghi phiếu chuyển kho.");
+        });
+
+        $("#check-form")?.addEventListener("submit", (event) => {
+          event.preventDefault();
+          const product = state.products.find((item) => item.id === $("#check-product").value);
+          const actual = Number($("#check-actual").value);
+          if (!product || !Number.isInteger(actual) || actual < 0) { toast("Số thực đếm không hợp lệ.", true); return; }
+          const expected = product.stock;
+          state.stockChecks.push({ productId:product.id, productName:product.name, expected, actual, difference:actual - expected, createdAt:new Date().toISOString() });
+          product.stock = actual;
+          addAudit("Kiểm kê " + product.name, "Kho");
+          save();
+          render();
+          toast("Đã lưu kiểm kê và cập nhật tồn kho.");
+        });
+
+        $("#cash-form")?.addEventListener("submit", (event) => {
+          event.preventDefault();
+          const opening = Number($("#cash-opening").value) || 0;
+          const cashIn = Number($("#cash-in").value) || 0;
+          const cashOut = Number($("#cash-out").value) || 0;
+          const bankIn = Number($("#cash-bank").value) || 0;
+          const actual = Number($("#cash-actual").value) || 0;
+          const expected = opening + cashIn - cashOut;
+          state.cashShifts.push({ opening, cashIn, cashOut, bankIn, expected, actual, difference:actual - expected, note:$("#cash-note").value.trim(), createdAt:new Date().toISOString() });
+          addAudit("Chốt ca tiền mặt", "Quỹ");
+          save();
+          render();
+          toast("Đã chốt ca. Chênh lệch: " + money(actual - expected));
+        });
+
+        $("#staff-form")?.addEventListener("submit", (event) => {
+          event.preventDefault();
+          const name = $("#staff-name").value.trim();
+          if (!name) { toast("Vui lòng nhập tên nhân viên.", true); return; }
+          const staff = { id:"NV-" + String(Date.now()).slice(-5), name, role:$("#staff-role").value, active:true };
+          state.staff.push(staff);
+          addAudit("Thêm nhân viên " + name, "Nhân viên");
+          save();
+          render();
+          toast("Đã thêm nhân viên.");
+        });
+      }
       function labelCard(product) {
         const qrUrl = "https://api.qrserver.com/v1/create-qr-code/?size=120x120&margin=0&data=" + encodeURIComponent(product.id);
         const unit=product.weightUnit || "chỉ";
@@ -755,8 +984,11 @@
       function pricesPage() {
         const options = [["24K","Vàng 9999 · 99.99%"],["18K","Vàng 750 · 75%"],["14K","Vàng 585 · 58.5%"],["10K","Vàng 416 · 41.6%"],["S999","Bạc ta 999 · 99.9%"],["S925","Bạc 925 · 92.5%"]];
         return '<section class="panel"><div class="panel-title"><div><h2>Điều chỉnh bảng giá vàng và bạc</h2><div class="panel-subtitle">Giá vàng theo chỉ · giá bạc theo gam · áp dụng ngay cho đơn hàng mới</div></div><span class="badge"><i class="badge-dot"></i>Giá nội bộ</span></div><div class="price-edit-grid">' +
-          options.map(([karat,description]) => '<div class="price-edit-card"><h3>' + karat + '</h3><p>' + description + '</p><div class="field"><label for="price-' + karat + '">Giá bán / ' + (karat.startsWith("S") ? "gam" : "chỉ") + ' (VND)</label><input id="price-' + karat + '" type="number" min="0" step="10000" value="' + state.prices[karat] + '"></div><div class="field" style="margin-top:8px"><label for="labor-' + karat + '">Giá công / ' + (karat.startsWith("S") ? "gam" : "chỉ") + ' (VND)</label><input id="labor-' + karat + '" type="number" min="0" step="1000" value="' + (state.laborDefaults[karat] || 0) + '"></div></div>').join("") +
+          options.map(([karat,description]) => '<div class="price-edit-card"><h3>' + karat + '</h3><p>' + description + '</p><div class="field"><label for="buy-price-' + karat + '">Giá mua vào / ' + (karat.startsWith("S") ? "gam" : "chỉ") + ' (VND)</label><input id="buy-price-' + karat + '" type="number" min="0" step="10000" value="' + (state.buyPrices[karat] || 0) + '"></div><div class="field" style="margin-top:8px"><label for="price-' + karat + '">Giá bán ra / ' + (karat.startsWith("S") ? "gam" : "chỉ") + ' (VND)</label><input id="price-' + karat + '" type="number" min="0" step="10000" value="' + state.prices[karat] + '"></div><div class="field" style="margin-top:8px"><label for="labor-' + karat + '">Giá công / ' + (karat.startsWith("S") ? "gam" : "chỉ") + ' (VND)</label><input id="labor-' + karat + '" type="number" min="0" step="1000" value="' + (state.laborDefaults[karat] || 0) + '"></div></div>').join("") +
           '</div><div class="panel-title" style="margin:16px 0 0"><p class="help">Cập nhật lần cuối: ' + dateTime(state.priceUpdated) + '. Thay đổi giá sẽ tính lại giá tham khảo của toàn bộ sản phẩm.</p><button class="btn primary" data-action="save-prices">Lưu bảng giá</button></div></section>' +
+          '<section class="panel" style="margin-top:15px"><div class="panel-title"><div><h2>Lịch sử bảng giá</h2><div class="panel-subtitle">100 lần cập nhật gần nhất</div></div></div><div class="table-wrap"><table><thead><tr><th>THỜI GIAN</th><th>NGƯỜI CẬP NHẬT</th><th>GIÁ 24K MUA / BÁN</th><th>GIÁ S999 MUA / BÁN</th></tr></thead><tbody>' +
+          (state.priceHistory.length ? state.priceHistory.map((record) => '<tr><td>' + dateTime(record.createdAt) + '</td><td>' + escapeHtml(record.updater || "Quản lý") + '</td><td>' + money(record.buyPrices["24K"]) + ' / ' + money(record.prices["24K"]) + '</td><td>' + money(record.buyPrices["S999"]) + ' / ' + money(record.prices["S999"]) + '</td></tr>').join("") : '<tr><td colspan="4" class="help">Chưa có lịch sử giá.</td></tr>') +
+          '</tbody></table></div></section>' +
           '<section class="panel" style="margin-top:15px"><div class="panel-title"><div><h2>Cách tính giá sản phẩm</h2><div class="panel-subtitle">Minh bạch và nhất quán cho từng món trang sức</div></div></div><p class="help" style="font-size:12px">Vàng: (giá vàng/chỉ × trọng lượng chỉ) + (tiền công/chỉ × trọng lượng) + đá/phụ kiện.<br>Bạc: (giá bạc/gam × trọng lượng gam) + (tiền công/gam × trọng lượng) + đá/phụ kiện.</p></section>';
       }
       function render() {
@@ -771,9 +1003,11 @@
         if (page === "labels") content.innerHTML = labelsPage();
         if (page === "trading") content.innerHTML = tradingPage();
         if (page === "trading") attachTradingHandlers();
+        if (page === "operations") content.innerHTML = operationsPage();
+        if (page === "operations") attachOperationsHandlers();
       }
       function navigate(nextPage) {
-        if (!["dashboard","sales","products","history","prices","labels","trading"].includes(nextPage)) return;
+        if (!["dashboard","sales","products","history","prices","labels","trading","operations"].includes(nextPage)) return;
         page = nextPage;
         searchTerm = "";
         render();
@@ -811,7 +1045,9 @@
         const sale = {
           id:"AK-" + new Date().toISOString().slice(2,10).replace(/-/g,"") + "-" + String(Date.now()).slice(-4),
           customer, payment, items,
-          total:items.reduce((sum,item) => sum + item.price * item.qty,0),
+          subtotal:items.reduce((sum,item) => sum + item.price * item.qty,0),
+          discount:Math.min(saleDiscount,items.reduce((sum,item) => sum + item.price * item.qty,0)),
+          total:Math.max(0,items.reduce((sum,item) => sum + item.price * item.qty,0) - saleDiscount),
           weight:items.reduce((sum,item) => sum + item.weight * item.qty,0),
           photos:[...salePhotos],
           createdAt:new Date().toISOString()
@@ -823,6 +1059,7 @@
         });
         state.sales.push(sale);
         cart = [];
+        saleDiscount = 0;
         salePhotos = [];
         save();
         render();
@@ -853,6 +1090,10 @@
           '</select></div>' +
           '<div class="field"><label for="product-weight">Trọng lượng</label><input id="product-weight" type="number" min="0.01" step="0.01" required value="' + (product?.weight ?? "") + '"></div>' +
           '<div class="field"><label for="product-unit">Đơn vị trọng lượng</label><select id="product-unit"><option value="chỉ"' + (product?.weightUnit !== "g" ? " selected" : "") + '>Chỉ</option><option value="g"' + (product?.weightUnit === "g" ? " selected" : "") + '>Gam</option></select></div>' +
+          '<div class="field"><label for="product-gross-weight">Trọng lượng tổng</label><input id="product-gross-weight" type="number" min="0.01" step="0.01" value="' + (product?.grossWeight ?? product?.weight ?? "") + '"></div>' +
+          '<div class="field"><label for="product-metal-weight">Trọng lượng vàng/bạc tính tiền</label><input id="product-metal-weight" type="number" min="0.01" step="0.01" value="' + (product?.metalWeight ?? product?.weight ?? "") + '"></div>' +
+          '<div class="field"><label for="product-location">Vị trí trưng bày</label><input id="product-location" maxlength="60" value="' + escapeHtml(product?.location || "") + '" placeholder="Quầy 1 - Tủ A"></div>' +
+          '<div class="field"><label for="product-image">Ảnh sản phẩm (URL)</label><input id="product-image" type="url" value="' + escapeHtml(product?.image || "") + '" placeholder="https://..."></div>' +
           '<div class="field"><label for="product-stock">' + (editing ? "Số lượng tồn kho" : "Số lượng nhập ban đầu") + '</label><input id="product-stock" type="number" min="0" step="1" required value="' + (product?.stock ?? 1) + '"></div>' +
           '<div class="field"><label for="product-labor-per-unit">Tiền công / đơn vị (VND)</label><input id="product-labor-per-unit" type="number" min="0" step="10000" value="' + (product ? laborPerUnit(product) : 0) + '"></div>' +
           '<div class="field"><label for="product-gem">Đá / phụ kiện (VND)</label><input id="product-gem" type="number" min="0" step="10000" value="' + (product?.gem ?? 0) + '"></div>' +
@@ -870,6 +1111,10 @@
             id, name:$("#product-name").value.trim(), purity, metal,
             weight:Number($("#product-weight").value), stock:Number($("#product-stock").value),
             weightUnit:$("#product-unit").value,
+            grossWeight:Number($("#product-gross-weight").value || $("#product-weight").value),
+            metalWeight:Number($("#product-metal-weight").value || $("#product-weight").value),
+            location:$("#product-location").value.trim(),
+            image:$("#product-image").value.trim(),
             laborPerChi:Number($("#product-labor-per-unit").value || 0), labor:0, gem:Number($("#product-gem").value || 0)
           };
           if (!values.name || !values.id || values.weight <= 0 || values.stock < 0 || !Number.isInteger(values.stock) || [values.weight,values.stock,values.laborPerChi,values.gem].some((value) => !Number.isFinite(value))) { toast("Vui lòng kiểm tra lại thông tin sản phẩm.", true); return; }
@@ -915,8 +1160,8 @@
         const body = '<div class="help" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:15px"><span>Mã hóa đơn</span><strong>' + escapeHtml(sale.id) + '</strong><span>Khách hàng</span><strong>' + escapeHtml(sale.customer || "Khách lẻ") + '</strong><span>Ngày bán</span><strong>' + dateTime(sale.createdAt) + '</strong><span>Thanh toán</span><strong>' + escapeHtml(sale.payment) + '</strong></div>' +
           '<div class="table-wrap"><table><thead><tr><th>SẢN PHẨM</th><th>SỐ LƯỢNG / TRỌNG LƯỢNG</th><th>THÀNH TIỀN</th></tr></thead><tbody>' + sale.items.map((item) => '<tr><td>' + escapeHtml(item.name) + '<span class="product-code">' + escapeHtml(item.id) + '</span></td><td>' + item.qty + ' món · ' + number.format(item.qty * itemWeight(item)) + ' chỉ</td><td>' + money(item.price * item.qty) + '</td></tr>').join("") + '</tbody></table></div>' +
           ((sale.photos || []).length ? '<p class="help" style="margin:14px 0 7px">Ảnh sản phẩm đã chụp</p><div class="photo-preview" style="grid-template-columns:repeat(3,82px)">' + sale.photos.map((photo, index) => '<div class="photo-preview-item"><img src="' + photo + '" alt="Ảnh hóa đơn ' + (index + 1) + '"></div>').join("") + '</div>' : "") +
-          '<div class="total-row" style="margin-top:14px"><span>Tổng trọng lượng</span><strong>' + number.format(saleWeight(sale)) + ' chỉ</strong></div><div class="total-row grand" style="margin-top:14px"><span>Tổng thanh toán</span><span>' + money(sale.total) + '</span></div>';
-        modal("Chi tiết hóa đơn", "Thông tin giao dịch đã thanh toán.", body, '<div class="modal-actions"><button class="btn primary" data-close-modal>Đóng</button></div>');
+          '<div class="total-row" style="margin-top:14px"><span>Tổng trọng lượng</span><strong>' + number.format(saleWeight(sale)) + ' chỉ</strong></div><div class="total-row"><span>Tạm tính</span><strong>' + money(sale.subtotal || sale.total) + '</strong></div><div class="total-row"><span>Giảm giá</span><strong>' + money(sale.discount || 0) + '</strong></div><div class="total-row grand" style="margin-top:14px"><span>Tổng thanh toán</span><span>' + money(sale.total) + '</span></div>';
+        modal("Chi tiết hóa đơn", "Thông tin giao dịch đã thanh toán.", body, '<div class="modal-actions"><button class="btn" data-action="print-sale">In phiếu</button><button class="btn primary" data-close-modal>Đóng</button></div>');
       }
       function showSecuritySettings() {
         const body = '<form id="security-form" class="form-grid">' +
@@ -1187,6 +1432,28 @@
           return;
         }
         if (action === "print-labels") { window.print(); return; }
+        if (action === "print-sale") { window.print(); return; }
+        if (action === "export-sales") {
+          const rows = [["Mã hóa đơn","Khách hàng","Thanh toán","Tổng tiền","Thời gian"], ...state.sales.map((sale) => [sale.id,sale.customer,sale.payment,sale.total,sale.createdAt])];
+          downloadCsv("bao-cao-ban-hang.csv", rows);
+          addAudit("Xuất báo cáo bán hàng", "Báo cáo");
+          toast("Đã xuất báo cáo bán hàng.");
+          return;
+        }
+        if (action === "export-inventory") {
+          const rows = [["Mã","Tên","Loại","Trọng lượng","Đơn vị","Tồn kho","Đã nhập","Đã bán"], ...state.products.map((product) => [product.id,product.name,product.purity,product.weight,product.weightUnit || "chỉ",product.stock,product.received,product.sold])];
+          downloadCsv("bao-cao-ton-kho.csv", rows);
+          addAudit("Xuất báo cáo tồn kho", "Báo cáo");
+          toast("Đã xuất báo cáo tồn kho.");
+          return;
+        }
+        if (action === "export-trading") {
+          const rows = [["Mã","Loại giao dịch","Kim loại","Số lượng","Đơn vị","Đơn giá","Tổng tiền","Người bán hàng","Thời gian"], ...state.tradingTransactions.map((trade) => [trade.id,trade.direction,trade.metal,trade.quantity,trade.unit,trade.unitPrice,trade.total,trade.sellerName || "",trade.createdAt])];
+          downloadCsv("bao-cao-mua-ban.csv", rows);
+          addAudit("Xuất báo cáo mua/bán", "Báo cáo");
+          toast("Đã xuất báo cáo mua/bán.");
+          return;
+        }
         if (action === "manual-code") {
           modal("Nhập mã sản phẩm", "Quét QR chưa sẵn sàng? Nhập mã in trên sản phẩm.", '<div class="field"><label for="qr-manual">Mã sản phẩm</label><input id="qr-manual" placeholder="AK-24001"></div>', '<div class="modal-actions"><button class="btn" data-close-modal>Hủy</button><button class="btn primary" data-action="lookup-manual">Thêm vào đơn</button></div>');
           $("[data-action=lookup-manual]").addEventListener("click", () => lookupCode($("#qr-manual").value));
@@ -1196,24 +1463,38 @@
         }
         if (action === "lookup-manual") { lookupCode($("#qr-manual")?.value); return; }
         if (action === "new-product") { showProductForm(); return; }
-        if (action === "clear-cart") { cart = []; salePhotos = []; render(); return; }
+        if (action === "clear-cart") { cart = []; salePhotos = []; saleDiscount = 0; render(); return; }
         if (action === "checkout") { finishSale(); return; }
         if (action === "save-prices") {
           const prices = {};
           const laborDefaults = {};
+          const buyPrices = {};
           for (const karat of Object.keys(state.prices)) {
             const value = Number($("#price-" + karat).value);
+            const buyValue = Number($("#buy-price-" + karat).value);
             const labor = Number($("#labor-" + karat).value);
             if (!Number.isFinite(value) || value <= 0) { toast("Giá " + karat + " phải lớn hơn 0.", true); return; }
+            if (!Number.isFinite(buyValue) || buyValue < 0) { toast("Giá mua " + karat + " không hợp lệ.", true); return; }
             if (!Number.isFinite(labor) || labor < 0) { toast("Giá công " + karat + " phải từ 0 trở lên.", true); return; }
             prices[karat] = Math.round(value);
+            buyPrices[karat] = Math.round(buyValue);
             laborDefaults[karat] = Math.round(labor);
           }
           state.prices = prices;
+          state.buyPrices = buyPrices;
           state.laborDefaults = laborDefaults;
+          state.priceHistory.unshift({
+            createdAt:new Date().toISOString(),
+            prices:{ ...prices },
+            buyPrices:{ ...buyPrices },
+            laborDefaults:{ ...laborDefaults },
+            updater:"Quản lý"
+          });
+          state.priceHistory = state.priceHistory.slice(0,100);
           state.products.forEach((product) => {
             if (laborDefaults[product.purity] !== undefined) product.laborPerChi = laborDefaults[product.purity];
           });
+          addAudit("Cập nhật giá mua/bán/công", "Giá vàng/bạc");
           state.priceUpdated = new Date().toISOString();
           cart = cart.map((item) => { const product = state.products.find((entry) => entry.id === item.id); return product ? { ...item, price:priceOf(product) } : item; });
           save(); render(); toast("Đã cập nhật bảng giá. Giá sản phẩm đã được tính lại.");
@@ -1269,6 +1550,12 @@
       });
 
       document.addEventListener("input", (event) => {
+        if (event.target.id === "sale-discount") {
+          saleDiscount = Math.min(Math.max(Number(event.target.value) || 0,0), cart.reduce((sum,item) => sum + item.price * item.qty,0));
+          render();
+          const input = $("#sale-discount");
+          if (input) { input.focus(); input.setSelectionRange(input.value.length,input.value.length); }
+        }
         if (event.target.id === "sale-search") {
           const position = event.target.selectionStart;
           searchTerm = event.target.value;
